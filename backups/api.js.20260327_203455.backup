@@ -1,0 +1,140 @@
+// src/services/api.js
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const API_BASE_URL = 'https://admin.omenterprises.tech/api.php/api';
+
+export const api = {
+  // ==================== AUTHENTICATION ====================
+  
+  login: async (email, password) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        await AsyncStorage.setItem('token', data.token);
+        await AsyncStorage.setItem('user', JSON.stringify(data.user));
+      }
+      return data;
+    } catch (error) {
+      console.error('Login error:', error);
+      return { success: false, error: error.message };
+    }
+  },
+
+  register: async (name, email, password, phone = '', address = '') => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password, phone, address }),
+      });
+      return await response.json();
+    } catch (error) {
+      console.error('Register error:', error);
+      return { success: false, error: error.message };
+    }
+  },
+
+  logout: async () => {
+    await AsyncStorage.removeItem('token');
+    await AsyncStorage.removeItem('user');
+  },
+
+  // ==================== PRODUCTS (Public - No Auth Required) ====================
+  
+  getProducts: async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/products`);
+      const data = await response.json();
+      console.log('Products API response:', data);
+      return data;
+    } catch (error) {
+      console.error('Get products error:', error);
+      return { success: false, products: [] };
+    }
+  },
+
+  // ==================== SERVICES (Public - No Auth Required) ====================
+  
+  getServices: async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/services`);
+      const data = await response.json();
+      console.log('Services API response:', data);
+      return data;
+    } catch (error) {
+      console.error('Get services error:', error);
+      return { success: false, services: [] };
+    }
+  },
+
+  // ==================== SERVICE REQUESTS (Requires Auth) ====================
+  
+  createServiceRequest: async (requestData) => {
+    try {
+      const token = await AsyncStorage.getItem('token');
+      const response = await fetch(`${API_BASE_URL}/service-requests`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify(requestData),
+      });
+      return await response.json();
+    } catch (error) {
+      console.error('Create request error:', error);
+      return { success: false, error: error.message };
+    }
+  },
+
+  getMyRequests: async () => {
+    try {
+      const token = await AsyncStorage.getItem('token');
+      const response = await fetch(`${API_BASE_URL}/service-requests`, {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      return await response.json();
+    } catch (error) {
+      console.error('Get requests error:', error);
+      return { success: false, requests: [] };
+    }
+  },
+
+  // ==================== USER PROFILE (Requires Auth) ====================
+  
+  getCurrentUser: async () => {
+    const userStr = await AsyncStorage.getItem('user');
+    return userStr ? JSON.parse(userStr) : null;
+  },
+
+  updateProfile: async (userData) => {
+    try {
+      const token = await AsyncStorage.getItem('token');
+      const user = await api.getCurrentUser();
+      const response = await fetch(`${API_BASE_URL}/admin/users/${user.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify(userData),
+      });
+      const data = await response.json();
+      if (data.success) {
+        const updatedUser = { ...user, ...userData };
+        await AsyncStorage.setItem('user', JSON.stringify(updatedUser));
+      }
+      return data;
+    } catch (error) {
+      console.error('Update profile error:', error);
+      return { success: false, error: error.message };
+    }
+  },
+};
+
+export default api;

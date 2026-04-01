@@ -1,0 +1,1153 @@
+import React, { useState, useEffect, useRef, createContext, useContext, useCallback } from 'react';
+import {
+  View, Text, TouchableOpacity, ScrollView, StyleSheet,
+  StatusBar, Image, Alert, FlatList, Dimensions, Animated, Linking,
+  Modal, TextInput, ActivityIndicator
+} from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const { width, height } = Dimensions.get('window');
+const Tab = createBottomTabNavigator();
+
+// Emergency Helpline Number
+const EMERGENCY_NUMBER = '+913216355872';
+
+// Product Data - 10 Products with demo images
+const PRODUCTS = [
+  { id: 'p1', name: 'ABC Powder Extinguisher 4kg', price: 1999, oldPrice: 2499, rating: 4.8, image: 'https://picsum.photos/id/20/200/200', category: 'Extinguishers', description: 'ISI marked ABC powder extinguisher for Class A,B,C fires' },
+  { id: 'p2', name: 'CO2 Extinguisher 4.5kg', price: 3999, oldPrice: 4599, rating: 4.9, image: 'https://picsum.photos/id/21/200/200', category: 'Extinguishers', description: 'CO2 extinguisher for electrical fires, leaves no residue' },
+  { id: 'p3', name: 'Foam Extinguisher 6L', price: 2999, rating: 4.7, image: 'https://picsum.photos/id/22/200/200', category: 'Extinguishers', description: 'Foam extinguisher for Class A & B fires' },
+  { id: 'p4', name: 'Fire Blanket', price: 999, rating: 4.6, image: 'https://picsum.photos/id/23/200/200', category: 'Accessories', description: 'Fire blanket for kitchen safety, 1.2m x 1.2m' },
+  { id: 'p5', name: 'Smoke Detector', price: 1899, rating: 4.7, image: 'https://picsum.photos/id/24/200/200', category: 'Detection', description: 'Photoelectric smoke detector with 10-year battery' },
+  { id: 'p6', name: 'Fire Alarm', price: 2499, rating: 4.8, image: 'https://picsum.photos/id/25/200/200', category: 'Detection', description: 'Loud alarm with strobe light' },
+  { id: 'p7', name: 'Extinguisher Stand', price: 899, rating: 4.5, image: 'https://picsum.photos/id/26/200/200', category: 'Accessories', description: 'Heavy-duty stand for fire extinguishers' },
+  { id: 'p8', name: 'Emergency Exit Sign', price: 599, rating: 4.4, image: 'https://picsum.photos/id/27/200/200', category: 'Signage', description: 'LED emergency exit sign with battery backup' },
+  { id: 'p9', name: 'Heat Detector', price: 1499, rating: 4.6, image: 'https://picsum.photos/id/28/200/200', category: 'Detection', description: 'Fixed temperature heat detector' },
+  { id: 'p10', name: 'Fire Safety Kit', price: 4999, oldPrice: 5999, rating: 4.9, image: 'https://picsum.photos/id/29/200/200', category: 'Kits', description: 'Complete home safety kit with extinguisher, blanket, detector' },
+];
+
+// Services Data
+const SERVICES = [
+  { id: 's1', name: 'Fire Extinguisher Refilling', price: '₹299-499', duration: '24h', icon: '🔄', color: '#FF6B6B', description: 'Professional refilling with certification' },
+  { id: 's2', name: 'Annual Maintenance Contract', price: '₹1999/year', duration: '12 months', icon: '🔧', color: '#4ECDC4', description: 'Complete maintenance package with quarterly inspections' },
+  { id: 's3', name: 'Fire Safety Inspection', price: 'Call for quote', duration: '2-3h', icon: '🔍', color: '#45B7D1', description: 'Comprehensive safety audit and risk assessment' },
+  { id: 's4', name: 'Extinguisher Testing', price: '₹199/unit', duration: '1h', icon: '✅', color: '#96CEB4', description: 'Pressure testing and certification' },
+];
+
+// Categories - Additional categories added
+const CATEGORIES = [
+  { id: 'cat1', name: 'Extinguishers', icon: '🧯', color: '#FF6B6B', count: 3 },
+  { id: 'cat2', name: 'Accessories', icon: '🎒', color: '#96CEB4', count: 2 },
+  { id: 'cat3', name: 'Detection', icon: '🚨', color: '#FFEAA7', count: 3 },
+  { id: 'cat4', name: 'Signage', icon: '⚠️', color: '#45B7D1', count: 1 },
+  { id: 'cat5', name: 'Kits', icon: '🎯', color: '#4ECDC4', count: 1 },
+  { id: 'cat6', name: 'Safety Gear', icon: '🛡️', color: '#B5EAD7', count: 0 },
+  { id: 'cat7', name: 'Training', icon: '📚', color: '#FFB6C1', count: 0 },
+  { id: 'cat8', name: 'Emergency', icon: '🚒', color: '#FFA07A', count: 0 },
+];
+
+// Cart Context
+const CartContext = createContext();
+
+const CartProvider = ({ children }) => {
+  const [cartItems, setCartItems] = useState([]);
+
+  const addToCart = (product) => {
+    setCartItems(prev => {
+      const existing = prev.find(item => item.id === product.id);
+      if (existing) {
+        return prev.map(item =>
+          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
+        );
+      }
+      return [...prev, { ...product, quantity: 1 }];
+    });
+    Alert.alert('Success', `${product.name} added to cart!`);
+    return true;
+  };
+
+  const removeFromCart = (id) => {
+    setCartItems(prev => prev.filter(item => item.id !== id));
+  };
+
+  const updateQuantity = (id, quantity) => {
+    if (quantity <= 0) {
+      removeFromCart(id);
+    } else {
+      setCartItems(prev =>
+        prev.map(item => item.id === id ? { ...item, quantity } : item)
+      );
+    }
+  };
+
+  const getCartTotal = () => {
+    return cartItems.reduce((total, item) => total + (item.price * item.quantity), 0);
+  };
+
+  const getCartCount = () => {
+    return cartItems.reduce((count, item) => count + item.quantity, 0);
+  };
+
+  const clearCart = () => setCartItems([]);
+
+  return (
+    <CartContext.Provider value={{
+      cartItems, addToCart, removeFromCart, updateQuantity,
+      getCartTotal, getCartCount, clearCart
+    }}>
+      {children}
+    </CartContext.Provider>
+  );
+};
+
+const useCart = () => useContext(CartContext);
+
+// Auth Context
+const AuthContext = createContext();
+
+const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    loadUser();
+  }, []);
+
+  const loadUser = async () => {
+    try {
+      const savedUser = await AsyncStorage.getItem('user');
+      if (savedUser) {
+        setUser(JSON.parse(savedUser));
+      }
+    } catch (error) {
+      console.error('Error loading user:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const login = async (email, password) => {
+    try {
+      const userData = {
+        id: Date.now().toString(),
+        name: email.split('@')[0],
+        email: email,
+        phone: '9876543210',
+        createdAt: new Date().toISOString()
+      };
+      setUser(userData);
+      await AsyncStorage.setItem('user', JSON.stringify(userData));
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const socialLogin = async (provider, userData) => {
+    try {
+      const newUser = {
+        id: Date.now().toString(),
+        name: userData.name,
+        email: userData.email,
+        phone: userData.phone || '9876543210',
+        provider: provider,
+        createdAt: new Date().toISOString()
+      };
+      setUser(newUser);
+      await AsyncStorage.setItem('user', JSON.stringify(newUser));
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const register = async (name, email, password, phone) => {
+    try {
+      const userData = {
+        id: Date.now().toString(),
+        name: name,
+        email: email,
+        phone: phone,
+        createdAt: new Date().toISOString()
+      };
+      setUser(userData);
+      await AsyncStorage.setItem('user', JSON.stringify(userData));
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  };
+
+  const logout = async () => {
+    setUser(null);
+    await AsyncStorage.removeItem('user');
+  };
+
+  return (
+    <AuthContext.Provider value={{ user, login, register, socialLogin, logout, isLoading }}>
+      {children}
+    </AuthContext.Provider>
+  );
+};
+
+const useAuth = () => useContext(AuthContext);
+
+// ==================== SPLASH SCREEN ====================
+const SplashScreen = ({ onFinish }) => {
+  const scaleAnim = useRef(new Animated.Value(0)).current;
+  const opacityAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    // Start animations
+    Animated.parallel([
+      Animated.spring(scaleAnim, { toValue: 1, tension: 20, friction: 7, useNativeDriver: true }),
+      Animated.timing(opacityAnim, { toValue: 1, duration: 1200, useNativeDriver: true }),
+    ]).start();
+
+    // Set timeout to finish splash screen
+    const timer = setTimeout(() => {
+      onFinish();
+    }, 2500);
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <View style={styles.splashContainer}>
+      <StatusBar barStyle="light-content" backgroundColor="#1a1a2e" />
+      <Animated.View style={[styles.splashContent, { opacity: opacityAnim, transform: [{ scale: scaleAnim }] }]}>
+        <Text style={styles.splashLogo}>🔥</Text>
+        <Text style={styles.splashTitle}>Fire Safety Pro</Text>
+        <Text style={styles.splashSubtitle}>Protecting What Matters Most</Text>
+      </Animated.View>
+    </View>
+  );
+};
+
+// ==================== ONBOARDING SCREEN ====================
+const OnboardingScreen = ({ onComplete, onSkip }) => {
+  const [currentIndex, setCurrentIndex] = useState(0);
+  let autoTimer;
+
+  useEffect(() => {
+    autoTimer = setInterval(() => {
+      if (currentIndex < 2) {
+        setCurrentIndex(prev => prev + 1);
+      } else {
+        clearInterval(autoTimer);
+        onComplete();
+      }
+    }, 4000);
+    return () => clearInterval(autoTimer);
+  }, [currentIndex]);
+
+  const onboardingData = [
+    { id: 'on1', title: 'How to Use Fire Extinguisher', subtitle: 'Remember the PASS technique', steps: ['PULL the pin', 'AIM at base of fire', 'SQUEEZE the handle', 'SWEEP side to side'], image: 'https://picsum.photos/id/20/400/300', icon: '🔥', color: '#FF6B6B' },
+    { id: 'on2', title: 'Fire Safety Tips', subtitle: 'Prevention is better than cure', steps: ['Install smoke detectors', 'Check extinguishers monthly', 'Have evacuation plan', 'Keep flammables away'], image: 'https://picsum.photos/id/21/400/300', icon: '⚠️', color: '#4ECDC4' },
+    { id: 'on3', title: 'Emergency Response', subtitle: 'Stay calm and act fast', steps: ['Call emergency services', 'Evacuate calmly', 'Use extinguisher if safe', 'Never re-enter'], image: 'https://picsum.photos/id/22/400/300', icon: '🚒', color: '#45B7D1' }
+  ];
+
+  const handleSkip = () => {
+    clearInterval(autoTimer);
+    onSkip();
+  };
+
+  return (
+    <View style={styles.onboardingContainer}>
+      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
+      <ScrollView
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onScroll={(e) => {
+          const index = Math.round(e.nativeEvent.contentOffset.x / width);
+          setCurrentIndex(index);
+        }}
+        scrollEventThrottle={16}
+      >
+        {onboardingData.map((item) => (
+          <View key={item.id} style={[styles.onboardingPage, { width }]}>
+            <View style={[styles.onboardingImageContainer, { backgroundColor: item.color + '20' }]}>
+              <Image source={{ uri: item.image }} style={styles.onboardingImage} />
+              <View style={[styles.onboardingBadge, { backgroundColor: item.color }]}>
+                <Text style={styles.onboardingBadgeText}>{item.icon}</Text>
+              </View>
+            </View>
+            <Text style={styles.onboardingTitle}>{item.title}</Text>
+            <Text style={styles.onboardingSubtitle}>{item.subtitle}</Text>
+            <View style={styles.onboardingSteps}>
+              {item.steps.map((step, i) => (
+                <View key={`${item.id}_step_${i}`} style={styles.onboardingStep}>
+                  <View style={[styles.onboardingStepNumber, { backgroundColor: item.color }]}>
+                    <Text style={styles.onboardingStepNumberText}>{i + 1}</Text>
+                  </View>
+                  <Text style={styles.onboardingStepText}>{step}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+      <View style={styles.onboardingFooter}>
+        <View style={styles.paginationContainer}>
+          {onboardingData.map((item, i) => (
+            <View
+              key={item.id}
+              style={[
+                styles.paginationDot,
+                currentIndex === i && styles.paginationDotActive
+              ]}
+            />
+          ))}
+        </View>
+        {/* Skip Button at Bottom Right */}
+        <TouchableOpacity style={styles.skipButtonBottom} onPress={handleSkip}>
+          <Text style={styles.skipButtonBottomText}>Skip</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+};
+
+// ==================== AUTH MODAL WITH SOCIAL LOGIN ====================
+const AuthModal = ({ visible, onClose }) => {
+  const [isLogin, setIsLogin] = useState(true);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
+  const [loading, setLoading] = useState(false);
+  const { login, register, socialLogin } = useAuth();
+
+  const handleSubmit = async () => {
+    if (!email || !password) {
+      Alert.alert('Error', 'Please fill all required fields');
+      return;
+    }
+    
+    setLoading(true);
+    let result;
+    if (isLogin) {
+      result = await login(email, password);
+    } else {
+      if (!name || !phone) {
+        Alert.alert('Error', 'Please fill all fields');
+        setLoading(false);
+        return;
+      }
+      result = await register(name, email, password, phone);
+    }
+    setLoading(false);
+    if (result.success) {
+      Alert.alert('Success', isLogin ? 'Logged in successfully!' : 'Account created successfully!');
+      onClose();
+    } else {
+      Alert.alert('Error', result.error || 'Something went wrong');
+    }
+  };
+
+  const handleSocialLogin = async (provider) => {
+    setLoading(true);
+    const userData = {
+      name: provider === 'google' ? 'Google User' : 'Facebook User',
+      email: `${provider}_user@example.com`,
+      phone: '9876543210'
+    };
+    const result = await socialLogin(provider, userData);
+    setLoading(false);
+    if (result.success) {
+      Alert.alert('Success', `Logged in with ${provider} successfully!`);
+      onClose();
+    } else {
+      Alert.alert('Error', `${provider} login failed`);
+    }
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent={true}>
+      <View style={styles.modalOverlay}>
+        <View style={styles.authModal}>
+          <TouchableOpacity style={styles.modalCloseBtn} onPress={onClose}>
+            <Text style={styles.modalClose}>✕</Text>
+          </TouchableOpacity>
+          <Text style={styles.authTitle}>{isLogin ? 'Welcome Back' : 'Create Account'}</Text>
+          <Text style={styles.authSubtitle}>{isLogin ? 'Login to your account' : 'Sign up to get started'}</Text>
+          
+          {!isLogin && (
+            <>
+              <TextInput style={styles.authInput} placeholder="Full Name" value={name} onChangeText={setName} placeholderTextColor="#888" />
+              <TextInput style={styles.authInput} placeholder="Phone Number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholderTextColor="#888" />
+            </>
+          )}
+          <TextInput style={styles.authInput} placeholder="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholderTextColor="#888" />
+          <TextInput style={styles.authInput} placeholder="Password" value={password} onChangeText={setPassword} secureTextEntry placeholderTextColor="#888" />
+          
+          <TouchableOpacity style={styles.authButton} onPress={handleSubmit} disabled={loading}>
+            <Text style={styles.authButtonText}>{loading ? 'Please wait...' : (isLogin ? 'Login' : 'Sign Up')}</Text>
+          </TouchableOpacity>
+          
+          <View style={styles.socialDivider}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>OR</Text>
+            <View style={styles.dividerLine} />
+          </View>
+          
+          <View style={styles.socialButtons}>
+            <TouchableOpacity style={[styles.socialBtn, styles.googleBtn]} onPress={() => handleSocialLogin('google')}>
+              <Text style={styles.socialBtnText}>G</Text>
+              <Text style={styles.socialBtnLabel}>Google</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.socialBtn, styles.facebookBtn]} onPress={() => handleSocialLogin('facebook')}>
+              <Text style={styles.socialBtnText}>f</Text>
+              <Text style={styles.socialBtnLabel}>Facebook</Text>
+            </TouchableOpacity>
+          </View>
+          
+          <TouchableOpacity onPress={() => setIsLogin(!isLogin)}>
+            <Text style={styles.switchText}>{isLogin ? "Don't have an account? Sign Up" : "Already have an account? Login"}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+// ==================== ORDER NOW MODAL ====================
+const OrderNowModal = ({ visible, product, onClose, onCheckout, setShowAuthModal }) => {
+  const [quantity, setQuantity] = useState(1);
+  const { addToCart } = useCart();
+  const { user } = useAuth();
+
+  if (!product) return null;
+
+  const handleOrderNow = () => {
+    if (!user) {
+      onClose();
+      setShowAuthModal(true);
+      return;
+    }
+    addToCart(product);
+    onClose();
+    onCheckout();
+  };
+
+  const total = (product.discountPrice || product.price) * quantity;
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent={true}>
+      <View style={styles.modalOverlay}>
+        <View style={styles.orderNowModal}>
+          <TouchableOpacity style={styles.modalCloseBtn} onPress={onClose}>
+            <Text style={styles.modalClose}>✕</Text>
+          </TouchableOpacity>
+          <Image source={{ uri: product.image }} style={styles.orderNowImage} />
+          <Text style={styles.orderNowName}>{product.name}</Text>
+          <View style={styles.orderNowPriceRow}>
+            <Text style={styles.orderNowPrice}>₹{product.discountPrice || product.price}</Text>
+            {product.oldPrice && <Text style={styles.orderNowOldPrice}>₹{product.oldPrice}</Text>}
+          </View>
+          <View style={styles.orderNowQuantity}>
+            <Text style={styles.quantityLabel}>Quantity:</Text>
+            <View style={styles.quantityControls}>
+              <TouchableOpacity onPress={() => setQuantity(Math.max(1, quantity - 1))} style={styles.qtyBtnLarge}><Text>-</Text></TouchableOpacity>
+              <Text style={styles.qtyValue}>{quantity}</Text>
+              <TouchableOpacity onPress={() => setQuantity(quantity + 1)} style={styles.qtyBtnLarge}><Text>+</Text></TouchableOpacity>
+            </View>
+          </View>
+          <TouchableOpacity style={styles.orderNowBtn} onPress={handleOrderNow}>
+            <Text style={styles.orderNowBtnText}>Order Now • ₹{total}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+// ==================== CHECKOUT MODAL ====================
+const CheckoutModal = ({ visible, onClose, onOrderComplete }) => {
+  const { cartItems, getCartTotal, clearCart } = useCart();
+  const [address, setAddress] = useState({ street: '', city: '', pincode: '', state: '' });
+  const [paymentMethod, setPaymentMethod] = useState('cod');
+
+  const deliveryFee = 50;
+  const subtotal = getCartTotal();
+  const total = subtotal + deliveryFee;
+
+  const placeOrder = useCallback(() => {
+    if (!address.street || !address.city || !address.pincode) {
+      Alert.alert('Error', 'Please fill complete address');
+      return;
+    }
+
+    Alert.alert(
+      'Order Confirmed! 🎉',
+      `Total: ₹${total}\n\nThank you for shopping with Fire Safety Pro!\nWe'll deliver within 3-5 business days.`,
+      [
+        { 
+          text: 'OK', 
+          onPress: () => {
+            clearCart();
+            onOrderComplete();
+            onClose();
+          }
+        }
+      ]
+    );
+  }, [address, paymentMethod, cartItems, subtotal, total, clearCart, onOrderComplete, onClose]);
+
+  if (cartItems.length === 0) return null;
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent={true}>
+      <View style={styles.modalOverlay}>
+        <View style={styles.checkoutModal}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Checkout</Text>
+            <TouchableOpacity onPress={onClose}><Text style={styles.modalClose}>✕</Text></TouchableOpacity>
+          </View>
+          <ScrollView style={{ maxHeight: height * 0.7 }}>
+            <Text style={styles.checkoutSectionTitle}>📦 Delivery Address</Text>
+            <TextInput style={styles.checkoutInput} placeholder="Street Address" value={address.street} onChangeText={(text) => setAddress({...address, street: text})} placeholderTextColor="#888" />
+            <TextInput style={styles.checkoutInput} placeholder="City" value={address.city} onChangeText={(text) => setAddress({...address, city: text})} placeholderTextColor="#888" />
+            <View style={{ flexDirection: 'row' }}>
+              <TextInput style={[styles.checkoutInput, { flex: 1, marginRight: 10 }]} placeholder="Pincode" value={address.pincode} onChangeText={(text) => setAddress({...address, pincode: text})} keyboardType="numeric" placeholderTextColor="#888" />
+              <TextInput style={[styles.checkoutInput, { flex: 1 }]} placeholder="State" value={address.state} onChangeText={(text) => setAddress({...address, state: text})} placeholderTextColor="#888" />
+            </View>
+
+            <Text style={styles.checkoutSectionTitle}>🛒 Order Items ({cartItems.length})</Text>
+            {cartItems.map(item => (
+              <View key={item.id} style={styles.checkoutItem}>
+                <Image source={{ uri: item.image }} style={styles.checkoutItemImage} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.checkoutItemName}>{item.name}</Text>
+                  <Text style={styles.checkoutItemPrice}>₹{item.price} x {item.quantity}</Text>
+                </View>
+                <Text style={styles.checkoutItemTotal}>₹{item.price * item.quantity}</Text>
+              </View>
+            ))}
+
+            <Text style={styles.checkoutSectionTitle}>💳 Payment Method</Text>
+            <TouchableOpacity style={[styles.paymentOption, paymentMethod === 'cod' && styles.paymentOptionSelected]} onPress={() => setPaymentMethod('cod')}>
+              <Text style={styles.paymentOptionText}>💵 Cash on Delivery</Text>
+              {paymentMethod === 'cod' && <Text style={styles.paymentCheck}>✓</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.paymentOption, paymentMethod === 'card' && styles.paymentOptionSelected]} onPress={() => setPaymentMethod('card')}>
+              <Text style={styles.paymentOptionText}>💳 Credit/Debit Card</Text>
+              {paymentMethod === 'card' && <Text style={styles.paymentCheck}>✓</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.paymentOption, paymentMethod === 'upi' && styles.paymentOptionSelected]} onPress={() => setPaymentMethod('upi')}>
+              <Text style={styles.paymentOptionText}>📱 UPI (Google Pay, PhonePe)</Text>
+              {paymentMethod === 'upi' && <Text style={styles.paymentCheck}>✓</Text>}
+            </TouchableOpacity>
+
+            <Text style={styles.checkoutSectionTitle}>💰 Price Summary</Text>
+            <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Subtotal</Text><Text style={styles.summaryValue}>₹{subtotal}</Text></View>
+            <View style={styles.summaryRow}><Text style={styles.summaryLabel}>Delivery Fee</Text><Text style={styles.summaryValue}>₹{deliveryFee}</Text></View>
+            <View style={styles.summaryDivider} />
+            <View style={styles.summaryRowTotal}><Text style={styles.summaryTotalLabel}>Total Amount</Text><Text style={styles.summaryTotalValue}>₹{total}</Text></View>
+          </ScrollView>
+          <TouchableOpacity style={styles.placeOrderBtn} onPress={placeOrder}>
+            <Text style={styles.placeOrderBtnText}>Place Order • ₹{total}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+// ==================== HOME SCREEN ====================
+function HomeScreen({ navigation }) {
+  const { user } = useAuth();
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [orderModalVisible, setOrderModalVisible] = useState(false);
+  const [checkoutModalVisible, setCheckoutModalVisible] = useState(false);
+  const [authModalVisible, setAuthModalVisible] = useState(false);
+  const { getCartCount } = useCart();
+  
+  // Animation for emergency callout
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+  
+  useEffect(() => {
+    // Start fade in/out animation loop
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(fadeAnim, {
+          toValue: 0.5,
+          duration: 1000,
+          useNativeDriver: true,
+        }),
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 1000,
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  }, []);
+
+  const handleEmergencyCall = () => Linking.openURL(`tel:${EMERGENCY_NUMBER}`);
+  const handleCategoryPress = (categoryName) => navigation.navigate('Products', { category: categoryName });
+  const handleOrderNow = (product) => {
+    setSelectedProduct(product);
+    setOrderModalVisible(true);
+  };
+  const handleCheckout = () => {
+    setOrderModalVisible(false);
+    setCheckoutModalVisible(true);
+  };
+  const handleOrderComplete = () => {
+    setCheckoutModalVisible(false);
+  };
+
+  const safetyTips = [
+    { id: 'tip1', text: 'Check extinguishers monthly', icon: '📋', tip: 'Check pressure gauge monthly' },
+    { id: 'tip2', text: 'Have evacuation plan', icon: '🏃', tip: 'Practice fire drills regularly' },
+    { id: 'tip3', text: 'Test smoke detectors', icon: '🔋', tip: 'Test monthly, replace batteries' },
+    { id: 'tip4', text: 'Save emergency numbers', icon: '📞', tip: 'Keep numbers handy' },
+  ];
+
+  const banners = [
+    { id: 'ban1', title: '20% OFF', subtitle: 'On all extinguishers', color: '#FF6B6B', icon: '🔥' },
+    { id: 'ban2', title: 'Free AMC', subtitle: 'First year', color: '#4ECDC4', icon: '🔧' },
+    { id: 'ban3', title: 'Emergency Kit', subtitle: 'Essential safety', color: '#45B7D1', icon: '🚨' },
+  ];
+
+  return (
+    <SafeAreaView style={styles.darkContainer}>
+      <StatusBar barStyle="light-content" backgroundColor="#1a1a2e" />
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <View style={styles.darkHeader}>
+          <View>
+            <Text style={styles.darkGreeting}>Welcome,</Text>
+            <Text style={styles.darkTitle}>{user ? user.name : 'Guest'}!</Text>
+          </View>
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bannerScroll}>
+          {banners.map((b) => (
+            <TouchableOpacity key={b.id} style={[styles.darkBanner, { backgroundColor: b.color }]} onPress={() => navigation.navigate('Products')}>
+              <View><Text style={styles.bannerTitle}>{b.title}</Text><Text style={styles.bannerSub}>{b.subtitle}</Text><View style={styles.shopBtn}><Text style={styles.shopBtnText}>Shop Now →</Text></View></View>
+              <Text style={styles.bannerIcon}>{b.icon}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        <View style={styles.darkStatsRow}>
+          <View style={styles.darkStat}><Text style={styles.darkStatNum}>15K+</Text><Text style={styles.darkStatLabel}>Customers</Text></View>
+          <View style={styles.darkStat}><Text style={styles.darkStatNum}>98%</Text><Text style={styles.darkStatLabel}>Satisfaction</Text></View>
+          <View style={styles.darkStat}><Text style={styles.darkStatNum}>24/7</Text><Text style={styles.darkStatLabel}>Support</Text></View>
+        </View>
+
+        <View style={styles.darkSection}>
+          <Text style={styles.darkSectionTitle}>Shop by Category</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {CATEGORIES.map(cat => (
+              <TouchableOpacity key={cat.id} style={styles.darkCategory} onPress={() => handleCategoryPress(cat.name)}>
+                <View style={[styles.darkCategoryCircle, { backgroundColor: cat.color + '20' }]}><Text style={styles.categoryIcon}>{cat.icon}</Text></View>
+                <Text style={styles.darkCategoryName}>{cat.name}</Text>
+                <Text style={styles.darkCategoryCount}>{cat.count} items</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+
+        {/* Emergency Callout with Light Purple Background and Animation */}
+        <Animated.View style={[styles.emergencyCallout, { opacity: fadeAnim }]}>
+          <TouchableOpacity style={styles.emergencyCalloutInner} onPress={handleEmergencyCall}>
+            <View style={styles.emergencyCalloutLeft}>
+              <Text style={styles.emergencyCalloutIcon}>🚨</Text>
+              <View style={styles.emergencyCalloutText}>
+                <Text style={styles.emergencyCalloutTitle}>Emergency Helpline</Text>
+                <Text style={styles.emergencyCalloutNumber}>📞 {EMERGENCY_NUMBER}</Text>
+                <Text style={styles.emergencyCalloutSub}>24/7 Available • Free Assistance</Text>
+              </View>
+            </View>
+            <View style={styles.emergencyCalloutArrow}>
+              <Text style={styles.emergencyCalloutArrowText}>→</Text>
+            </View>
+          </TouchableOpacity>
+        </Animated.View>
+
+        <View style={styles.darkSection}>
+          <View style={styles.sectionHeader}><Text style={styles.darkSectionTitle}>🔥 Featured Products</Text><TouchableOpacity onPress={() => navigation.navigate('Products')}><Text style={styles.darkSeeAll}>View All →</Text></TouchableOpacity></View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {PRODUCTS.slice(0, 6).map(p => (
+              <TouchableOpacity key={p.id} style={styles.darkProductCard} onPress={() => handleOrderNow(p)}>
+                <Image source={{ uri: p.image }} style={styles.productImage} />
+                <Text style={styles.darkProductName}>{p.name}</Text>
+                <Text style={styles.darkProductPrice}>₹{p.price}</Text>
+                <TouchableOpacity style={styles.darkOrderBtn} onPress={() => handleOrderNow(p)}>
+                  <Text style={styles.orderBtnText}>Order Now</Text>
+                </TouchableOpacity>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+
+        <TouchableOpacity style={styles.darkSpecialOffer} onPress={() => navigation.navigate('Services')}>
+          <View><Text style={styles.offerTitle}>🎯 Special Offer</Text><Text style={styles.offerSubtitle}>30% off on AMC Plans</Text><Text style={styles.offerText}>Limited time offer</Text></View>
+          <Text style={styles.offerIcon}>🔥</Text>
+        </TouchableOpacity>
+
+        <View style={styles.darkSafetySection}>
+          <Text style={styles.darkSectionTitle}>🛡️ Safety Tips</Text>
+          <View style={styles.safetyGrid}>
+            {safetyTips.map((tip) => (
+              <TouchableOpacity key={tip.id} style={styles.safetyGridCard} onPress={() => Alert.alert('Safety Tip', tip.tip)}>
+                <Text style={styles.safetyGridIcon}>{tip.icon}</Text>
+                <Text style={styles.safetyGridText}>{tip.text}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+
+      <OrderNowModal visible={orderModalVisible} product={selectedProduct} onClose={() => setOrderModalVisible(false)} onCheckout={handleCheckout} setShowAuthModal={setAuthModalVisible} />
+      <CheckoutModal visible={checkoutModalVisible} onClose={() => setCheckoutModalVisible(false)} onOrderComplete={handleOrderComplete} />
+      <AuthModal visible={authModalVisible} onClose={() => setAuthModalVisible(false)} />
+    </SafeAreaView>
+  );
+}
+
+// ==================== PRODUCTS SCREEN ====================
+function ProductsScreen({ route, navigation }) {
+  const { category } = route.params || { category: 'All' };
+  const filtered = category === 'All' ? PRODUCTS : PRODUCTS.filter(p => p.category === category);
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [orderModalVisible, setOrderModalVisible] = useState(false);
+  const [checkoutModalVisible, setCheckoutModalVisible] = useState(false);
+  const [authModalVisible, setAuthModalVisible] = useState(false);
+
+  const handleOrderNow = (product) => {
+    setSelectedProduct(product);
+    setOrderModalVisible(true);
+  };
+
+  const handleCheckout = () => {
+    setOrderModalVisible(false);
+    setCheckoutModalVisible(true);
+  };
+
+  const handleOrderComplete = () => {
+    setCheckoutModalVisible(false);
+  };
+
+  return (
+    <SafeAreaView style={styles.darkContainer}>
+      <StatusBar barStyle="light-content" backgroundColor="#1a1a2e" />
+      <View style={styles.darkPageHeader}>
+        <Text style={styles.darkPageTitle}>{category === 'All' ? 'All Products' : category}</Text>
+        <Text style={styles.darkPageSubtitle}>{filtered.length} products available</Text>
+      </View>
+      <FlatList
+        data={filtered}
+        numColumns={2}
+        keyExtractor={item => item.id}
+        renderItem={({ item }) => (
+          <TouchableOpacity style={styles.darkGridCard} onPress={() => handleOrderNow(item)}>
+            <Image source={{ uri: item.image }} style={styles.gridImage} />
+            <Text style={styles.darkGridName}>{item.name}</Text>
+            <Text style={styles.darkGridPrice}>₹{item.price}</Text>
+            <TouchableOpacity style={styles.darkGridOrderBtn} onPress={() => handleOrderNow(item)}>
+              <Text style={styles.gridOrderBtnText}>Order Now</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        )}
+        contentContainerStyle={styles.gridContainer}
+      />
+      <OrderNowModal visible={orderModalVisible} product={selectedProduct} onClose={() => setOrderModalVisible(false)} onCheckout={handleCheckout} setShowAuthModal={setAuthModalVisible} />
+      <CheckoutModal visible={checkoutModalVisible} onClose={() => setCheckoutModalVisible(false)} onOrderComplete={handleOrderComplete} />
+      <AuthModal visible={authModalVisible} onClose={() => setAuthModalVisible(false)} />
+    </SafeAreaView>
+  );
+}
+
+// ==================== SERVICES SCREEN ====================
+function ServicesScreen() {
+  const { user } = useAuth();
+  const [selectedService, setSelectedService] = useState(null);
+  const [bookingModalVisible, setBookingModalVisible] = useState(false);
+  const [authModalVisible, setAuthModalVisible] = useState(false);
+
+  const handleBook = (service) => {
+    if (!user) {
+      setAuthModalVisible(true);
+      return;
+    }
+    setSelectedService(service);
+    setBookingModalVisible(true);
+  };
+
+  const confirmBooking = () => {
+    Alert.alert(
+      'Booking Confirmed! 🎉',
+      `${selectedService.name} has been booked successfully!\n\nPrice: ${selectedService.price}\nDuration: ${selectedService.duration}\n\nWe'll contact you within 24 hours.`,
+      [{ text: 'OK', onPress: () => setBookingModalVisible(false) }]
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.darkContainer}>
+      <StatusBar barStyle="light-content" backgroundColor="#1a1a2e" />
+      <View style={styles.darkPageHeader}>
+        <Text style={styles.darkPageTitle}>Our Services</Text>
+        <Text style={styles.darkPageSubtitle}>Professional solutions for your safety</Text>
+      </View>
+      {SERVICES.map(s => (
+        <TouchableOpacity key={s.id} style={styles.darkServiceCard} onPress={() => handleBook(s)}>
+          <View style={[styles.serviceIconBg, { backgroundColor: s.color + '20' }]}><Text style={styles.serviceIcon}>{s.icon}</Text></View>
+          <View style={styles.serviceContent}>
+            <Text style={styles.darkServiceName}>{s.name}</Text>
+            <Text style={styles.darkServiceDesc}>{s.description}</Text>
+            <Text style={styles.darkServicePrice}>{s.price} • {s.duration}</Text>
+          </View>
+          <TouchableOpacity style={[styles.serviceBookBtn, { backgroundColor: s.color }]} onPress={() => handleBook(s)}>
+            <Text style={styles.serviceBookBtnText}>Book Now</Text>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      ))}
+      <Modal visible={bookingModalVisible} animationType="slide" transparent={true}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.bookingModal}>
+            <TouchableOpacity style={styles.modalCloseBtn} onPress={() => setBookingModalVisible(false)}>
+              <Text style={styles.modalClose}>✕</Text>
+            </TouchableOpacity>
+            <Text style={styles.bookingTitle}>Confirm Booking</Text>
+            {selectedService && (
+              <>
+                <View style={styles.bookingIcon}><Text style={styles.bookingIconText}>{selectedService.icon}</Text></View>
+                <Text style={styles.bookingName}>{selectedService.name}</Text>
+                <Text style={styles.bookingDesc}>{selectedService.description}</Text>
+                <View style={styles.bookingDetails}>
+                  <Text style={styles.bookingPrice}>💰 {selectedService.price}</Text>
+                  <Text style={styles.bookingDuration}>⏱️ {selectedService.duration}</Text>
+                </View>
+                <TouchableOpacity style={styles.confirmBookingBtn} onPress={confirmBooking}>
+                  <Text style={styles.confirmBookingBtnText}>Confirm Booking</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+      <AuthModal visible={authModalVisible} onClose={() => setAuthModalVisible(false)} />
+    </SafeAreaView>
+  );
+}
+
+// ==================== PROFILE SCREEN ====================
+function ProfileScreen() {
+  const { user, logout } = useAuth();
+  const [authModalVisible, setAuthModalVisible] = useState(false);
+
+  const handleLoginPress = () => {
+    setAuthModalVisible(true);
+  };
+
+  const handleLogoutPress = async () => {
+    await logout();
+    Alert.alert('Logged Out', 'You have been logged out successfully');
+  };
+
+  return (
+    <SafeAreaView style={styles.darkContainer}>
+      <StatusBar barStyle="light-content" backgroundColor="#1a1a2e" />
+      <ScrollView>
+        <View style={styles.darkProfileHeader}>
+          <View style={styles.darkAvatar}><Text style={styles.avatarText}>👤</Text></View>
+          {user ? (
+            <>
+              <Text style={styles.darkProfileName}>{user.name}</Text>
+              <Text style={styles.darkProfileEmail}>{user.email}</Text>
+              <Text style={styles.darkProfilePhone}>📞 {user.phone}</Text>
+              {user.provider && <Text style={styles.darkProfileProvider}>Connected via {user.provider}</Text>}
+              <TouchableOpacity style={styles.darkLogoutBtn} onPress={handleLogoutPress}>
+                <Text style={styles.logoutBtnText}>Logout</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <Text style={styles.darkProfileName}>Guest User</Text>
+              <TouchableOpacity style={styles.darkLoginBtn} onPress={handleLoginPress}>
+                <Text style={styles.loginBtnText}>Login / Sign Up</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+      </ScrollView>
+      <AuthModal visible={authModalVisible} onClose={() => setAuthModalVisible(false)} />
+    </SafeAreaView>
+  );
+}
+
+// ==================== MAIN TABS ====================
+function MainTabs() {
+  return (
+    <Tab.Navigator screenOptions={({ route }) => ({
+      tabBarIcon: ({ focused }) => {
+        const icons = { Home: '🏠', Products: '🛍️', Services: '🔧', Profile: '👤' };
+        return <Text style={{ fontSize: 24, color: focused ? '#FF6B6B' : '#666' }}>{icons[route.name]}</Text>;
+      },
+      headerShown: false,
+      tabBarStyle: { height: 60, backgroundColor: '#1a1a2e', borderTopColor: '#333' }
+    })}>
+      <Tab.Screen name="Home" component={HomeScreen} />
+      <Tab.Screen name="Products" component={ProductsScreen} />
+      <Tab.Screen name="Services" component={ServicesScreen} />
+      <Tab.Screen name="Profile" component={ProfileScreen} />
+    </Tab.Navigator>
+  );
+}
+
+// ==================== MAIN APP ====================
+export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [isReady, setIsReady] = useState(false);
+
+  useEffect(() => {
+    initializeApp();
+  }, []);
+
+  const initializeApp = async () => {
+    try {
+      const hasLaunched = await AsyncStorage.getItem('hasLaunched');
+      if (hasLaunched === null) {
+        setShowOnboarding(true);
+      } else {
+        setShowOnboarding(false);
+      }
+      setIsReady(true);
+    } catch (error) {
+      console.error('Error initializing app:', error);
+      setShowOnboarding(false);
+      setIsReady(true);
+    }
+  };
+
+  const handleSplashFinish = () => {
+    setShowSplash(false);
+  };
+
+  const handleOnboardingComplete = async () => {
+    try {
+      await AsyncStorage.setItem('hasLaunched', 'true');
+      setShowOnboarding(false);
+    } catch (error) {
+      console.error('Error saving first launch:', error);
+    }
+  };
+
+  const handleSkipOnboarding = async () => {
+    try {
+      await AsyncStorage.setItem('hasLaunched', 'true');
+      setShowOnboarding(false);
+    } catch (error) {
+      console.error('Error saving first launch:', error);
+    }
+  };
+
+  if (!isReady) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#FF6B6B" />
+      </View>
+    );
+  }
+
+  if (showSplash) {
+    return <SplashScreen onFinish={handleSplashFinish} />;
+  }
+
+  if (showOnboarding) {
+    return <OnboardingScreen onComplete={handleOnboardingComplete} onSkip={handleSkipOnboarding} />;
+  }
+
+  return (
+    <NavigationContainer>
+      <AuthProvider>
+        <CartProvider>
+          <MainTabs />
+        </CartProvider>
+      </AuthProvider>
+    </NavigationContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#1a1a2e' },
+  splashContainer: { flex: 1, backgroundColor: '#1a1a2e', justifyContent: 'center', alignItems: 'center' },
+  splashContent: { alignItems: 'center' },
+  splashLogo: { fontSize: 100, marginBottom: 20 },
+  splashTitle: { fontSize: 32, fontWeight: 'bold', color: '#FF6B6B', marginBottom: 10 },
+  splashSubtitle: { fontSize: 16, color: '#fff', opacity: 0.9 },
+  onboardingContainer: { flex: 1, backgroundColor: '#fff' },
+  onboardingPage: { padding: 20, alignItems: 'center' },
+  onboardingImageContainer: { position: 'relative', marginBottom: 30, borderRadius: 30, padding: 20 },
+  onboardingImage: { width: width - 80, height: 200, borderRadius: 20 },
+  onboardingBadge: { position: 'absolute', bottom: -20, right: 40, width: 50, height: 50, borderRadius: 25, justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#fff' },
+  onboardingBadgeText: { fontSize: 28 },
+  onboardingTitle: { fontSize: 28, fontWeight: 'bold', marginTop: 20, textAlign: 'center' },
+  onboardingSubtitle: { fontSize: 16, color: '#666', marginBottom: 30, textAlign: 'center' },
+  onboardingSteps: { width: '100%' },
+  onboardingStep: { flexDirection: 'row', alignItems: 'center', marginBottom: 15, backgroundColor: '#f8f9fa', padding: 12, borderRadius: 12, width: width - 40 },
+  onboardingStepNumber: { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  onboardingStepNumberText: { color: '#fff', fontWeight: 'bold' },
+  onboardingStepText: { fontSize: 14, color: '#333', flex: 1 },
+  onboardingFooter: { padding: 20, alignItems: 'center', position: 'relative' },
+  paginationContainer: { flexDirection: 'row', marginBottom: 20 },
+  paginationDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#ddd', marginHorizontal: 5 },
+  paginationDotActive: { width: 20, backgroundColor: '#FF6B6B' },
+  skipButtonBottom: { position: 'absolute', bottom: 20, right: 20, backgroundColor: '#FF6B6B', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 25 },
+  skipButtonBottomText: { color: '#fff', fontSize: 14, fontWeight: 'bold' },
+  darkContainer: { flex: 1, backgroundColor: '#1a1a2e' },
+  darkHeader: { backgroundColor: '#1a1a2e', padding: 20, paddingTop: 40, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#333' },
+  darkGreeting: { fontSize: 14, color: '#888' },
+  darkTitle: { fontSize: 28, fontWeight: 'bold', color: '#FF6B6B' },
+  bannerScroll: { marginTop: 15, paddingLeft: 15 },
+  darkBanner: { width: width - 40, marginRight: 15, borderRadius: 20, padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 130 },
+  bannerTitle: { fontSize: 28, fontWeight: 'bold', color: '#fff' },
+  bannerSub: { fontSize: 12, color: '#fff', marginTop: 5 },
+  shopBtn: { backgroundColor: '#fff', paddingHorizontal: 15, paddingVertical: 6, borderRadius: 20, marginTop: 10, alignSelf: 'flex-start' },
+  shopBtnText: { color: '#FF6B6B', fontSize: 12, fontWeight: 'bold' },
+  bannerIcon: { fontSize: 60, opacity: 0.3 },
+  darkStatsRow: { flexDirection: 'row', justifyContent: 'space-around', padding: 15 },
+  darkStat: { alignItems: 'center' },
+  darkStatNum: { fontSize: 20, fontWeight: 'bold', color: '#FF6B6B' },
+  darkStatLabel: { fontSize: 11, color: '#888', marginTop: 5 },
+  darkSection: { marginBottom: 20, paddingHorizontal: 15 },
+  darkSectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#fff', marginBottom: 15 },
+  darkSeeAll: { fontSize: 12, color: '#FF6B6B' },
+  darkCategory: { alignItems: 'center', marginRight: 20 },
+  darkCategoryCircle: { width: 70, height: 70, borderRadius: 35, justifyContent: 'center', alignItems: 'center' },
+  categoryIcon: { fontSize: 32 },
+  darkCategoryName: { fontSize: 12, fontWeight: '600', color: '#fff', marginTop: 8 },
+  darkCategoryCount: { fontSize: 10, color: '#888', marginTop: 2 },
+  // Emergency Callout - Light Purple Background
+  emergencyCallout: { margin: 15, marginTop: 5, marginBottom: 20, borderRadius: 20, overflow: 'hidden' },
+  emergencyCalloutInner: { backgroundColor: '#C8A2C8', padding: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  emergencyCalloutLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  emergencyCalloutIcon: { fontSize: 48, marginRight: 15 },
+  emergencyCalloutText: { flex: 1 },
+  emergencyCalloutTitle: { fontSize: 14, color: '#fff', opacity: 0.9 },
+  emergencyCalloutNumber: { fontSize: 18, fontWeight: 'bold', color: '#fff', marginTop: 2 },
+  emergencyCalloutSub: { fontSize: 10, color: '#fff', opacity: 0.8, marginTop: 2 },
+  emergencyCalloutArrow: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
+  emergencyCalloutArrowText: { fontSize: 20, color: '#fff' },
+  darkProductCard: { backgroundColor: '#2a2a3e', width: 160, marginRight: 12, borderRadius: 15, padding: 12, alignItems: 'center' },
+  productImage: { width: 100, height: 100, borderRadius: 10 },
+  darkProductName: { fontSize: 12, fontWeight: '600', color: '#fff', marginTop: 8, textAlign: 'center' },
+  darkProductPrice: { fontSize: 14, fontWeight: 'bold', color: '#FF6B6B', marginTop: 4 },
+  darkOrderBtn: { backgroundColor: '#FF6B6B', paddingHorizontal: 15, paddingVertical: 6, borderRadius: 20, marginTop: 8 },
+  orderBtnText: { color: '#fff', fontSize: 11, fontWeight: 'bold' },
+  darkSpecialOffer: { backgroundColor: '#2a2a3e', margin: 15, padding: 20, borderRadius: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  offerTitle: { fontSize: 20, fontWeight: 'bold', color: '#FF6B6B' },
+  offerSubtitle: { fontSize: 12, color: '#fff', marginTop: 2 },
+  offerText: { fontSize: 10, color: '#888', marginTop: 5 },
+  offerIcon: { fontSize: 50 },
+  darkSafetySection: { margin: 15, marginTop: 0 },
+  safetyGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  safetyGridCard: { width: '48%', backgroundColor: '#2a2a3e', padding: 15, borderRadius: 12, alignItems: 'center', marginBottom: 12 },
+  safetyGridIcon: { fontSize: 32, marginBottom: 8 },
+  safetyGridText: { fontSize: 12, color: '#fff', textAlign: 'center' },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
+  darkPageHeader: { backgroundColor: '#1a1a2e', padding: 25, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#333' },
+  darkPageTitle: { fontSize: 24, fontWeight: 'bold', color: '#FF6B6B' },
+  darkPageSubtitle: { fontSize: 12, color: '#888', marginTop: 5 },
+  gridContainer: { padding: 10 },
+  darkGridCard: { flex: 1, backgroundColor: '#2a2a3e', margin: 8, borderRadius: 15, padding: 12, alignItems: 'center' },
+  gridImage: { width: 120, height: 120, borderRadius: 10 },
+  darkGridName: { fontSize: 14, fontWeight: '600', color: '#fff', marginTop: 10, textAlign: 'center' },
+  darkGridPrice: { fontSize: 16, fontWeight: 'bold', color: '#FF6B6B', marginTop: 5 },
+  darkGridOrderBtn: { backgroundColor: '#FF6B6B', paddingHorizontal: 20, paddingVertical: 8, borderRadius: 20, marginTop: 8 },
+  gridOrderBtnText: { color: '#fff', fontSize: 12, fontWeight: 'bold' },
+  darkServiceCard: { backgroundColor: '#2a2a3e', flexDirection: 'row', alignItems: 'center', margin: 12, padding: 15, borderRadius: 15 },
+  serviceIconBg: { width: 60, height: 60, borderRadius: 30, justifyContent: 'center', alignItems: 'center', marginRight: 15 },
+  serviceIcon: { fontSize: 30 },
+  serviceContent: { flex: 1 },
+  darkServiceName: { fontSize: 16, fontWeight: 'bold', color: '#fff' },
+  darkServiceDesc: { fontSize: 11, color: '#888', marginTop: 2 },
+  darkServicePrice: { fontSize: 14, fontWeight: 'bold', color: '#FF6B6B', marginTop: 4 },
+  serviceBookBtn: { paddingHorizontal: 20, paddingVertical: 8, borderRadius: 20 },
+  serviceBookBtnText: { color: '#fff', fontWeight: 'bold' },
+  darkProfileHeader: { backgroundColor: '#2a2a3e', alignItems: 'center', padding: 30, margin: 15, borderRadius: 20 },
+  darkAvatar: { width: 100, height: 100, borderRadius: 50, backgroundColor: '#FF6B6B20', justifyContent: 'center', alignItems: 'center', marginBottom: 15 },
+  avatarText: { fontSize: 50 },
+  darkProfileName: { fontSize: 24, fontWeight: 'bold', color: '#fff' },
+  darkProfileEmail: { fontSize: 14, color: '#888', marginTop: 5 },
+  darkProfilePhone: { fontSize: 14, color: '#FF6B6B', marginTop: 5 },
+  darkProfileProvider: { fontSize: 12, color: '#4CAF50', marginTop: 5 },
+  darkLoginBtn: { marginTop: 15, backgroundColor: '#FF6B6B', paddingHorizontal: 30, paddingVertical: 12, borderRadius: 25 },
+  loginBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  darkLogoutBtn: { marginTop: 15, backgroundColor: '#FF6B6B', paddingHorizontal: 30, paddingVertical: 12, borderRadius: 25 },
+  logoutBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center' },
+  modalCloseBtn: { alignSelf: 'flex-end' },
+  modalClose: { fontSize: 24, color: '#888' },
+  authModal: { backgroundColor: '#2a2a3e', borderRadius: 20, padding: 25, width: '90%' },
+  authTitle: { fontSize: 28, fontWeight: 'bold', color: '#FF6B6B', textAlign: 'center', marginBottom: 5 },
+  authSubtitle: { fontSize: 14, color: '#888', textAlign: 'center', marginBottom: 20 },
+  authInput: { backgroundColor: '#1a1a2e', borderRadius: 12, padding: 12, marginBottom: 15, color: '#fff', borderWidth: 1, borderColor: '#444' },
+  authButton: { backgroundColor: '#FF6B6B', padding: 15, borderRadius: 12, alignItems: 'center', marginTop: 10 },
+  authButtonText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  socialDivider: { flexDirection: 'row', alignItems: 'center', marginVertical: 20 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: '#444' },
+  dividerText: { color: '#888', marginHorizontal: 10 },
+  socialButtons: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 15 },
+  socialBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 12, borderRadius: 10, marginHorizontal: 5 },
+  googleBtn: { backgroundColor: '#DB4437' },
+  facebookBtn: { backgroundColor: '#4267B2' },
+  socialBtnText: { fontSize: 20, fontWeight: 'bold', color: '#fff', marginRight: 8 },
+  socialBtnLabel: { color: '#fff', fontSize: 14, fontWeight: '500' },
+  switchText: { textAlign: 'center', marginTop: 15, color: '#FF6B6B' },
+  orderNowModal: { backgroundColor: '#2a2a3e', borderRadius: 20, padding: 20, width: '90%', alignItems: 'center' },
+  orderNowImage: { width: 150, height: 150, borderRadius: 15, marginVertical: 15 },
+  orderNowName: { fontSize: 18, fontWeight: 'bold', color: '#fff', textAlign: 'center' },
+  orderNowPriceRow: { flexDirection: 'row', alignItems: 'center', marginTop: 5 },
+  orderNowPrice: { fontSize: 24, fontWeight: 'bold', color: '#FF6B6B' },
+  orderNowOldPrice: { fontSize: 14, textDecorationLine: 'line-through', color: '#888', marginLeft: 8 },
+  orderNowQuantity: { flexDirection: 'row', alignItems: 'center', marginVertical: 15 },
+  quantityLabel: { color: '#fff', marginRight: 15 },
+  quantityControls: { flexDirection: 'row', alignItems: 'center' },
+  qtyBtnLarge: { width: 40, height: 40, backgroundColor: '#444', borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginHorizontal: 10 },
+  qtyValue: { fontSize: 18, fontWeight: 'bold', marginHorizontal: 15, color: '#fff' },
+  orderNowBtn: { backgroundColor: '#FF6B6B', padding: 12, borderRadius: 25, width: '100%', alignItems: 'center', marginTop: 10 },
+  orderNowBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  checkoutModal: { backgroundColor: '#2a2a3e', borderRadius: 20, padding: 20, width: '90%', maxHeight: '85%' },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
+  modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#fff' },
+  checkoutSectionTitle: { fontSize: 16, fontWeight: 'bold', color: '#fff', marginTop: 15, marginBottom: 10 },
+  checkoutInput: { backgroundColor: '#1a1a2e', borderRadius: 10, padding: 12, color: '#fff', marginBottom: 10, borderWidth: 1, borderColor: '#444' },
+  checkoutItem: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#444' },
+  checkoutItemImage: { width: 50, height: 50, borderRadius: 8, marginRight: 12 },
+  checkoutItemName: { fontSize: 14, color: '#fff', fontWeight: '500' },
+  checkoutItemPrice: { fontSize: 12, color: '#888' },
+  checkoutItemTotal: { fontSize: 16, fontWeight: 'bold', color: '#FF6B6B' },
+  paymentOption: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#1a1a2e', padding: 15, borderRadius: 10, marginBottom: 10 },
+  paymentOptionSelected: { borderColor: '#FF6B6B', borderWidth: 1, backgroundColor: '#FF6B6B20' },
+  paymentOptionText: { fontSize: 14, color: '#fff' },
+  paymentCheck: { fontSize: 18, color: '#FF6B6B', fontWeight: 'bold' },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
+  summaryLabel: { fontSize: 14, color: '#888' },
+  summaryValue: { fontSize: 14, color: '#fff' },
+  summaryDivider: { height: 1, backgroundColor: '#444', marginVertical: 10 },
+  summaryRowTotal: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 5 },
+  summaryTotalLabel: { fontSize: 18, fontWeight: 'bold', color: '#fff' },
+  summaryTotalValue: { fontSize: 24, fontWeight: 'bold', color: '#FF6B6B' },
+  placeOrderBtn: { backgroundColor: '#FF6B6B', marginTop: 20, padding: 15, borderRadius: 12, alignItems: 'center' },
+  placeOrderBtnText: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
+  bookingModal: { backgroundColor: '#2a2a3e', borderRadius: 20, padding: 25, width: '90%', alignItems: 'center' },
+  bookingTitle: { fontSize: 24, fontWeight: 'bold', color: '#FF6B6B', marginBottom: 20 },
+  bookingIcon: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#FF6B6B20', justifyContent: 'center', alignItems: 'center', marginBottom: 15 },
+  bookingIconText: { fontSize: 40 },
+  bookingName: { fontSize: 20, fontWeight: 'bold', color: '#fff', textAlign: 'center', marginBottom: 8 },
+  bookingDesc: { fontSize: 14, color: '#888', textAlign: 'center', marginBottom: 15 },
+  bookingDetails: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginBottom: 20 },
+  bookingPrice: { fontSize: 16, fontWeight: 'bold', color: '#FF6B6B' },
+  bookingDuration: { fontSize: 14, color: '#888' },
+  confirmBookingBtn: { backgroundColor: '#FF6B6B', paddingHorizontal: 30, paddingVertical: 12, borderRadius: 25, width: '100%', alignItems: 'center' },
+  confirmBookingBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+});

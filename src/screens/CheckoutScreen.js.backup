@@ -1,0 +1,270 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TextInput,
+  TouchableOpacity,
+  Alert,
+  ActivityIndicator,
+  Modal
+} from 'react-native';
+import MockWebView from "../components/MockWebView";
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import paymentService from '../services/paymentService';
+import api from '../services/api';
+
+export default function CheckoutScreen({ route, navigation }) {
+  const { item, type } = route.params || {};
+  const [loading, setLoading] = useState(false);
+  const [initializing, setInitializing] = useState(true);
+  const [showWebView, setShowWebView] = useState(false);
+  const [paymentUrl, setPaymentUrl] = useState('');
+  const [activeGateway, setActiveGateway] = useState(null);
+  const [customerDetails, setCustomerDetails] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    address: ''
+  });
+
+  const amount = item?.price || 0;
+
+  useEffect(() => {
+    initializePayment();
+    loadUserDetails();
+  }, []);
+
+  const initializePayment = async () => {
+    setInitializing(true);
+    const initialized = await paymentService.init();
+    if (initialized) {
+      setActiveGateway(paymentService.activeGateway);
+    } else {
+      Alert.alert(
+        'Payment Not Available',
+        'No payment gateway is currently configured. Please contact support.',
+        [{ text: 'OK', onPress: () => navigation.goBack() }]
+      );
+    }
+    setInitializing(false);
+  };
+
+  const loadUserDetails = async () => {
+    const user = await api.getCurrentUser();
+    if (user) {
+      setCustomerDetails({
+        name: user.name || '',
+        email: user.email || '',
+        phone: user.phone || '',
+        address: user.address || ''
+      });
+    }
+  };
+
+  const handleProceedToPay = async () => {
+    // Validate customer details
+    if (!customerDetails.name || !customerDetails.email || !customerDetails.phone) {
+      Alert.alert('Error', 'Please fill in your name, email and phone number');
+      return;
+    }
+
+    setLoading(true);
+
+    const result = await paymentService.createOrder(amount, {
+      customerName: customerDetails.name,
+      customerEmail: customerDetails.email,
+      customerPhone: customerDetails.phone,
+      customerAddress: customerDetails.address
+    });
+
+    setLoading(false);
+
+    if (result.success) {
+      // Open payment gateway webview
+      const url = paymentService.getPaymentUrl(result.order_id);
+      setPaymentUrl(url);
+      setShowWebView(true);
+    } else {
+      Alert.alert('Payment Error', result.error || 'Failed to initiate payment');
+    }
+  };
+
+  const handleWebViewNavigationStateChange = (navState) => {
+    // Check if payment is completed
+    if (navState.url.includes('payment-success') || 
+        navState.url.includes('success') ||
+        navState.url.includes('order-confirmation')) {
+      setShowWebView(false);
+      Alert.alert(
+        'Payment Successful',
+        'Your order has been placed successfully!',
+        [{ text: 'OK', onPress: () => navigation.replace('OrderConfirmation') }]
+      );
+    } else if (navState.url.includes('payment-failed') || 
+               navState.url.includes('failure') ||
+               navState.url.includes('cancel')) {
+      setShowWebView(false);
+      Alert.alert(
+        'Payment Failed',
+        'Your payment could not be processed. Please try again.',
+        [{ text: 'OK', onPress: () => setShowWebView(false) }]
+      );
+    }
+  };
+
+  if (initializing) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color="#667eea" />
+        <Text style={styles.loadingText}>Initializing payment gateway...</Text>
+      </View>
+    );
+  }
+
+  if (showWebView && paymentUrl) {
+    return (
+      <View style={{ flex: 1 }}>
+        <View style={styles.webviewHeader}>
+          <TouchableOpacity onPress={() => setShowWebView(false)} style={styles.closeButton}>
+            <Ionicons name="close" size={24} color="#333" />
+          </TouchableOpacity>
+          <Text style={styles.webviewTitle}>Secure Payment</Text>
+          <View style={{ width: 40 }} />
+        </View>
+        <MockWebView
+          source={{ uri: paymentUrl }}
+          onNavigationStateChange={handleWebViewNavigationStateChange}
+          startInLoadingState={true}
+          javaScriptEnabled={true}
+          domStorageEnabled={true}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.container}>
+      <LinearGradient colors={['#667eea', '#764ba2']} style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={24} color="#fff" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Checkout</Text>
+        <View style={{ width: 40 }} />
+      </LinearGradient>
+
+      <View style={styles.content}>
+        {/* Order Summary */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Order Summary</Text>
+          <View style={styles.orderRow}>
+            <Text style={styles.orderLabel}>{type === 'product' ? 'Product' : 'Service'}</Text>
+            <Text style={styles.orderValue}>{item?.name}</Text>
+          </View>
+          <View style={styles.divider} />
+          <View style={styles.orderRow}>
+            <Text style={styles.orderLabel}>Total Amount</Text>
+            <Text style={styles.orderAmount}>₹{amount}</Text>
+          </View>
+        </View>
+
+        {/* Customer Details */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Customer Details</Text>
+          
+          <TextInput
+            style={styles.input}
+            placeholder="Full Name *"
+            value={customerDetails.name}
+            onChangeText={(text) => setCustomerDetails({ ...customerDetails, name: text })}
+          />
+          
+          <TextInput
+            style={styles.input}
+            placeholder="Email Address *"
+            value={customerDetails.email}
+            onChangeText={(text) => setCustomerDetails({ ...customerDetails, email: text })}
+            keyboardType="email-address"
+            autoCapitalize="none"
+          />
+          
+          <TextInput
+            style={styles.input}
+            placeholder="Phone Number *"
+            value={customerDetails.phone}
+            onChangeText={(text) => setCustomerDetails({ ...customerDetails, phone: text })}
+            keyboardType="phone-pad"
+          />
+          
+          <TextInput
+            style={[styles.input, styles.textArea]}
+            placeholder="Delivery Address"
+            value={customerDetails.address}
+            onChangeText={(text) => setCustomerDetails({ ...customerDetails, address: text })}
+            multiline
+            numberOfLines={3}
+          />
+        </View>
+
+        {/* Payment Method */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Payment Method</Text>
+          <View style={styles.gatewayInfo}>
+            <Ionicons name="card-outline" size={24} color="#667eea" />
+            <Text style={styles.gatewayText}>
+              Pay with {activeGateway?.toUpperCase()}
+            </Text>
+          </View>
+          <Text style={styles.secureText}>
+            🔒 Secure payment powered by {activeGateway?.toUpperCase()}
+          </Text>
+        </View>
+
+        {/* Pay Button */}
+        <TouchableOpacity 
+          style={styles.payButton} 
+          onPress={handleProceedToPay}
+          disabled={loading}
+        >
+          <LinearGradient colors={['#667eea', '#764ba2']} style={styles.payButtonGradient}>
+            {loading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.payButtonText}>Pay ₹{amount}</Text>
+            )}
+          </LinearGradient>
+        </TouchableOpacity>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#f5f5f5' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { marginTop: 10, color: '#666' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 50, paddingHorizontal: 20, paddingBottom: 15 },
+  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
+  headerTitle: { fontSize: 20, fontWeight: 'bold', color: '#fff' },
+  content: { padding: 20 },
+  card: { backgroundColor: '#fff', borderRadius: 12, padding: 15, marginBottom: 15, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 2 },
+  cardTitle: { fontSize: 16, fontWeight: 'bold', color: '#333', marginBottom: 15 },
+  orderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 8 },
+  orderLabel: { fontSize: 14, color: '#666' },
+  orderValue: { fontSize: 14, color: '#333', fontWeight: '500' },
+  orderAmount: { fontSize: 20, fontWeight: 'bold', color: '#667eea' },
+  divider: { height: 1, backgroundColor: '#e0e0e0', marginVertical: 10 },
+  input: { backgroundColor: '#f8f9fa', borderWidth: 1, borderColor: '#e0e0e0', borderRadius: 8, padding: 12, marginBottom: 12, fontSize: 14 },
+  textArea: { minHeight: 80, textAlignVertical: 'top' },
+  gatewayInfo: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+  gatewayText: { fontSize: 16, fontWeight: '600', color: '#333', marginLeft: 10 },
+  secureText: { fontSize: 12, color: '#4caf50', marginTop: 10, textAlign: 'center' },
+  payButton: { marginTop: 10, marginBottom: 30 },
+  payButtonGradient: { paddingVertical: 15, borderRadius: 10, alignItems: 'center' },
+  payButtonText: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
+  webviewHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 50, paddingHorizontal: 20, paddingBottom: 15, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e0e0e0' },
+  closeButton: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
+  webviewTitle: { fontSize: 18, fontWeight: 'bold', color: '#333' },
+});

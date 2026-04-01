@@ -1,0 +1,81 @@
+import axios from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// Force production URL for APK builds
+// In Expo Go, we use localhost for development
+// In standalone APK, we use production URL
+const getApiUrl = () => {
+  // If running in Expo Go (development)
+  if (__DEV__) {
+    return 'http://localhost:5000/api';
+  }
+  // For production APK
+  return 'https://fire-safety-pro-production.up.railway.app/api';
+};
+
+const API_URL = getApiUrl();
+
+console.log('📡 API URL:', API_URL);
+console.log('🔧 Mode:', __DEV__ ? 'Development (Expo Go)' : 'Production (Standalone APK)');
+
+const api = axios.create({
+  baseURL: API_URL,
+  headers: { 'Content-Type': 'application/json' },
+  timeout: 30000,
+});
+
+api.interceptors.request.use(async (config) => {
+  const token = await AsyncStorage.getItem('token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  console.log(`📤 ${config.method.toUpperCase()} ${config.url}`);
+  return config;
+}, (error) => Promise.reject(error));
+
+api.interceptors.response.use(
+  (response) => {
+    console.log(`📥 ${response.status} ${response.config.url}`);
+    return response;
+  },
+  async (error) => {
+    console.error('❌ API Error:', error.message);
+    if (error.response?.status === 401) {
+      await AsyncStorage.removeItem('token');
+      await AsyncStorage.removeItem('user');
+    }
+    return Promise.reject(error);
+  }
+);
+
+export const authAPI = {
+  login: (email, password) => api.post('/auth/login', { email, password }),
+  register: (name, email, password, phone) => api.post('/auth/register', { name, email, password, phone }),
+  getMe: () => api.get('/auth/me'),
+};
+
+export const productsAPI = {
+  getAll: (category = null, search = null) => {
+    let url = '/products';
+    const params = [];
+    if (category && category !== 'All') params.push(`category=${category}`);
+    if (search) params.push(`search=${search}`);
+    if (params.length) url += `?${params.join('&')}`;
+    return api.get(url);
+  },
+  getById: (id) => api.get(`/products/${id}`),
+};
+
+export const ordersAPI = {
+  create: (orderData) => api.post('/orders', orderData),
+  getMyOrders: () => api.get('/orders/my-orders'),
+  getById: (id) => api.get(`/orders/${id}`),
+};
+
+export const servicesAPI = {
+  getAll: () => api.get('/services'),
+  book: (bookingData) => api.post('/services', bookingData),
+  getMyBookings: () => api.get('/services/my-bookings'),
+};
+
+export default api;
