@@ -1,18 +1,52 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ActivityIndicator,
   StatusBar,
+  Animated,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const SplashScreen = ({ navigation }) => {
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+
   useEffect(() => {
-    setTimeout(() => {
-      navigation.replace('Onboarding');
-    }, 2000);
+    // Start fade-in animation
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 1000,
+      useNativeDriver: true,
+    }).start();
+
+    // Check authentication status
+    const checkAuthStatus = async () => {
+      try {
+        // Wait for splash animation
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        
+        const token = await AsyncStorage.getItem('userToken');
+        const userData = await AsyncStorage.getItem('userData');
+        
+        console.log('Splash - Token exists:', !!token);
+        console.log('Splash - UserData exists:', !!userData);
+        
+        if (token && userData) {
+          // User is logged in, go directly to MainApp
+          navigation.replace('MainApp');
+        } else {
+          // No user logged in, go to Onboarding
+          navigation.replace('Onboarding');
+        }
+      } catch (error) {
+        console.error('Splash error:', error);
+        navigation.replace('Onboarding');
+      }
+    };
+    
+    checkAuthStatus();
   }, []);
 
   return (
@@ -23,7 +57,7 @@ const SplashScreen = ({ navigation }) => {
       style={styles.container}
     >
       <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
-      <View style={styles.content}>
+      <Animated.View style={[styles.content, { opacity: fadeAnim }]}>
         <View style={styles.logoContainer}>
           <View style={styles.iconCircle}>
             <Text style={styles.logoIcon}>🔥</Text>
@@ -32,7 +66,7 @@ const SplashScreen = ({ navigation }) => {
         </View>
         <Text style={styles.tagline}>Your Safety, Our Priority</Text>
         <ActivityIndicator size="large" color="#fff" style={styles.loader} />
-      </View>
+      </Animated.View>
     </LinearGradient>
   );
 };

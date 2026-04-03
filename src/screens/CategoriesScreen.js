@@ -39,17 +39,28 @@ export default function CategoriesScreen({ navigation }) {
       activeOpacity={0.9}
     >
       <LinearGradient
-        colors={['#667eea15', '#764ba215']}
-        style={styles.categoryIconWrapper}
+        colors={['#fff', '#f8f9fa']}
+        style={styles.categoryCardInner}
       >
-        {item.image ? (
-          <Image source={{ uri: item.image }} style={styles.categoryImage} />
-        ) : (
-          <FontAwesome5 name="fire-extinguisher" size={28} color="#667eea" />
-        )}
+        <LinearGradient
+          colors={['#667eea15', '#764ba215']}
+          style={styles.categoryIconWrapper}
+        >
+          {item.image ? (
+            <Image source={{ uri: item.image }} style={styles.categoryImage} />
+          ) : (
+            <FontAwesome5 name="fire-extinguisher" size={30} color="#667eea" />
+          )}
+        </LinearGradient>
+        <View style={styles.categoryInfo}>
+          <Text style={styles.categoryName}>{item.name}</Text>
+          <Text style={styles.categoryDesc} numberOfLines={2}>{item.description}</Text>
+          <View style={styles.categoryAction}>
+            <Text style={styles.categoryActionText}>View Products</Text>
+            <Ionicons name="arrow-forward" size={12} color="#667eea" />
+          </View>
+        </View>
       </LinearGradient>
-      <Text style={styles.categoryName} numberOfLines={2}>{item.name}</Text>
-      <Text style={styles.categoryDesc} numberOfLines={2}>{item.description}</Text>
     </TouchableOpacity>
   );
 
@@ -65,12 +76,12 @@ export default function CategoriesScreen({ navigation }) {
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="transparent" />
       
-      {/* Header with Back Button */}
+      {/* Gradient Header with "Categories" text */}
       <LinearGradient colors={['#667eea', '#764ba2']} style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="#fff" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>All Categories</Text>
+        <Text style={styles.headerTitle}>Categories</Text>
         <View style={{ width: 40 }} />
       </LinearGradient>
 
@@ -126,42 +137,63 @@ const styles = StyleSheet.create({
   },
   categoryCard: {
     width: (width - 40) / 2,
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
     marginBottom: 15,
-    alignItems: 'center',
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: '#fff',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  categoryCardInner: {
+    padding: 15,
+    alignItems: 'center',
   },
   categoryIconWrapper: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 70,
+    height: 70,
+    borderRadius: 35,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   categoryImage: { 
-    width: 60, 
-    height: 60, 
-    borderRadius: 30 
+    width: 50, 
+    height: 50, 
+    borderRadius: 25 
+  },
+  categoryInfo: {
+    alignItems: 'center',
+    width: '100%',
   },
   categoryName: { 
     fontSize: 14, 
     fontWeight: 'bold', 
     color: '#333', 
-    marginTop: 8, 
-    textAlign: 'center' 
+    textAlign: 'center',
+    marginBottom: 5,
   },
   categoryDesc: { 
     fontSize: 11, 
     color: '#666', 
     textAlign: 'center', 
-    marginTop: 5,
+    marginBottom: 10,
     lineHeight: 14,
+  },
+  categoryAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#f0f2f5',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  categoryActionText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#667eea',
   },
 });

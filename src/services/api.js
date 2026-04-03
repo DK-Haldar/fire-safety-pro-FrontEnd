@@ -33,6 +33,7 @@ export const api = {
     }
   },
 
+  // Email OTP using PHP endpoints
   sendOtp: async (email) => {
     try {
       const response = await fetch(`${API_BASE_URL}/auth/send-otp.php`, {
@@ -43,7 +44,7 @@ export const api = {
       return await response.json();
     } catch (error) {
       console.error('Send OTP error:', error);
-      return { success: false, message: 'Network error' };
+      return { success: false, message: 'Failed to send verification code' };
     }
   },
 
@@ -57,7 +58,7 @@ export const api = {
       return await response.json();
     } catch (error) {
       console.error('Verify OTP error:', error);
-      return { success: false, message: 'Network error' };
+      return { success: false, message: 'Verification failed' };
     }
   },
 
@@ -120,6 +121,21 @@ export const api = {
     } catch (error) {
       console.error('Get banners error:', error);
       return { success: false, banners: [] };
+    }
+  },
+
+  // ==================== ORDERS ====================
+  
+  getOrders: async () => {
+    try {
+      const token = await api.getToken();
+      const response = await fetch(`${API_BASE_URL}/orders.php`, {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      return await response.json();
+    } catch (error) {
+      console.error('Get orders error:', error);
+      return { success: false, orders: [] };
     }
   },
 

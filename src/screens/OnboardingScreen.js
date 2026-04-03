@@ -58,22 +58,20 @@ const OnboardingScreen = ({ navigation }) => {
     navigation.replace('MainApp');
   };
 
-  const renderItem = ({ item, index }) => {
-    return (
-      <View style={styles.slide}>
-        <LinearGradient
-          colors={item.gradient}
-          style={styles.iconContainer}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-        >
-          <Text style={styles.icon}>{item.icon}</Text>
-        </LinearGradient>
-        <Text style={styles.title}>{item.title}</Text>
-        <Text style={styles.description}>{item.description}</Text>
-      </View>
-    );
-  };
+  const renderItem = ({ item }) => (
+    <View style={styles.slide}>
+      <LinearGradient
+        colors={item.gradient}
+        style={styles.iconContainer}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+      >
+        <Text style={styles.icon}>{item.icon}</Text>
+      </LinearGradient>
+      <Text style={styles.title}>{item.title}</Text>
+      <Text style={styles.description}>{item.description}</Text>
+    </View>
+  );
 
   const handleScroll = (event) => {
     const index = Math.round(event.nativeEvent.contentOffset.x / width);
@@ -94,7 +92,6 @@ const OnboardingScreen = ({ navigation }) => {
         keyExtractor={(item) => item.id}
       />
       
-      {/* Pagination Dots */}
       <View style={styles.pagination}>
         {onboardingData.map((_, index) => (
           <View
@@ -107,7 +104,6 @@ const OnboardingScreen = ({ navigation }) => {
         ))}
       </View>
 
-      {/* Buttons */}
       <View style={styles.buttonContainer}>
         {currentIndex < onboardingData.length - 1 ? (
           <>

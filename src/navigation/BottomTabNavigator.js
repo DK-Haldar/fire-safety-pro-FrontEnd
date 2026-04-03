@@ -1,6 +1,6 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import HomeScreen from '../screens/HomeScreen';
 import ProductsScreen from '../screens/ProductsScreen';
 import ServicesScreen from '../screens/ServicesScreen';
@@ -51,7 +51,7 @@ export default function BottomTabNavigator() {
         options={{
           tabBarLabel: 'Services',
           tabBarIcon: ({ color, size }) => (
-            <FontAwesome5 name="tools" size={size} color={color} />
+            <Ionicons name="construct-outline" size={size} color={color} />
           ),
         }}
       />

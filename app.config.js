@@ -34,7 +34,7 @@ export default {
     },
     extra: {
       eas: {
-        projectId: "a6d54dd7-ebd2-4720-a5f9-a64ab8870528"
+        projectId: "0727a238-3a63-4841-82ff-95e7f727903c"
       }
     }
   }
